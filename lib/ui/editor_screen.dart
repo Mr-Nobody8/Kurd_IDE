@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../engine/lexer.dart';
 import '../engine/parser.dart';
 import '../engine/interpreter.dart';
+import '../utils/disk_saver.dart';
 import 'console_sheet.dart';
 
 class EditorScreen extends StatefulWidget {
@@ -221,11 +222,38 @@ public class OOPDemo {
   Future<void> _saveCurrentFile({bool showMessage = true}) async {
     _filesMap[_activeFileName] = _codeController.text;
     await _persistFiles();
+    final savedPath =
+        await syncFileToDisk(_activeFileName, _codeController.text);
     if (!mounted || !showMessage) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(widget.isKurdish ? 'فایلەکە پاشەکەوت کرا' : 'Saved $_activeFileName'),
-        duration: const Duration(milliseconds: 900),
+        content: Text(
+          savedPath != null
+              ? (widget.isKurdish
+                  ? 'لە بەرنامە و کۆمپیوتەر سەیڤ کرا: $savedPath'
+                  : 'Saved to app & disk: $savedPath')
+              : (widget.isKurdish
+                  ? 'فایلەکە پاشەکەوت کرا'
+                  : 'Saved $_activeFileName'),
+        ),
+        duration: const Duration(milliseconds: 1400),
+      ),
+    );
+  }
+
+  Future<void> _saveFileAs() async {
+    await _saveCurrentFile(showMessage: false);
+    final savedPath =
+        await saveFileAsToDisk(_activeFileName, _codeController.text);
+    if (!mounted || savedPath == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          widget.isKurdish
+              ? 'وەک فایل سەیڤ کرا: $savedPath'
+              : 'Saved as file: $savedPath',
+        ),
+        duration: const Duration(milliseconds: 1600),
       ),
     );
   }
@@ -259,9 +287,11 @@ public class OOPDemo {
       if (safe.isEmpty) return;
       final cleanName = safe.endsWith('.java') ? safe : '$safe.java';
       final className = cleanName.replaceAll('.java', '');
-      _filesMap[cleanName] =
+      final content =
           'public class $className {\n    public static void main(String[] args) {\n        System.out.println("Hello from $className!");\n    }\n}\n';
+      _filesMap[cleanName] = content;
       await _persistFiles();
+      await syncFileToDisk(cleanName, content);
       _loadFile(cleanName);
     }
   }
@@ -297,6 +327,7 @@ public class OOPDemo {
         _filesMap.remove(oldName);
         _filesMap[cleanNew] = content;
         await _persistFiles();
+        await syncFileToDisk(cleanNew, content);
         _loadFile(cleanNew);
       }
     }
@@ -462,7 +493,7 @@ public class OOPDemo {
       children: const [
         Text('Created by Muhammed Salah'),
         SizedBox(height: 8),
-        Text('Package : com.muhammedsalah.kurdjavaide'),
+        Text(' '),
         SizedBox(height: 8),
         Text(
           '100% Offline Pure-Dart Java Lexer, AST Parser, and Async Interpreter supporting OOP, inheritance, arrays, ArrayList, and interactive Scanner input.',
@@ -567,7 +598,7 @@ public class OOPDemo {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      'com.muhammedsalah.kurdjavaide',
+                      '',
                       style: TextStyle(fontSize: 11, color: Colors.white70),
                     ),
                   ],
@@ -579,6 +610,16 @@ public class OOPDemo {
                 onTap: () {
                   Navigator.pop(context);
                   _createNewFileDialog();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.save_as_outlined),
+                title: Text(widget.isKurdish
+                    ? 'پاشەکەوتکردن وەک فایل (.java)'
+                    : 'Save As File (.java)'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _saveFileAs();
                 },
               ),
               const Divider(height: 1),
