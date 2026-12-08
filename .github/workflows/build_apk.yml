@@ -1,1 +1,45 @@
+name: Build Flutter APK
 
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Generate Android files if missing
+        run: flutter create . --platforms=android
+
+      - name: Set App Name and Custom Icon
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="Kurd IDE"/g' android/app/src/main/AndroidManifest.xml
+          sudo apt-get update && sudo apt-get install -y imagemagick
+          for f in android/app/src/main/res/mipmap-*/ic_launcher.png; do
+            size=$(identify -format "%wx%h" "$f")
+            convert logo.png -resize "$size!" "$f"
+          done
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kurd-ide-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
