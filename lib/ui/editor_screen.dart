@@ -1,11 +1,11 @@
 // lib/ui/editor_screen.dart
 // Kurd IDE - Created by Muhammed Salah
 
-import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_code_editor/flutter_code_editor.dart';
 import 'package:highlight/languages/java.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import '../engine/lexer.dart';
 import '../engine/parser.dart';
@@ -35,13 +35,15 @@ class EditorScreen extends StatefulWidget {
 }
 
 class _EditorScreenState extends State<EditorScreen> {
+  static const String _storageKey = 'kurd_ide_files_map';
+
   late CodeController _codeController;
   final List<String> _undoStack = [];
   final List<String> _redoStack = [];
   bool _isInternalChange = false;
 
-  Directory? _workspaceDir;
-  List<File> _javaFiles = [];
+  Map<String, String> _filesMap = {};
+  List<String> get _fileNames => _filesMap.keys.toList()..sort();
   String _activeFileName = 'Main.java';
 
   JavaInterpreter? _interpreter;
@@ -132,13 +134,14 @@ public class OOPDemo {
   @override
   void initState() {
     super.initState();
+    _filesMap = Map<String, String>.from(_starterTemplates);
     _codeController = CodeController(
       text: _starterTemplates['Main.java']!,
       language: java,
     );
     _undoStack.add(_codeController.text);
     _codeController.addListener(_onCodeChanged);
-    _initOfflineFileManager();
+    _initFileStorage();
   }
 
   @override
@@ -159,77 +162,72 @@ public class OOPDemo {
     }
   }
 
-  Future<void> _initOfflineFileManager() async {
-    final docDir = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docDir.path}/kurd_java_files');
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    _workspaceDir = dir;
-
-    for (final entry in _starterTemplates.entries) {
-      final f = File('${dir.path}/${entry.key}');
-      if (!await f.exists()) {
-        await f.writeAsString(entry.value);
+  Future<void> _initFileStorage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        _filesMap = decoded.map((k, v) => MapEntry(k, v.toString()));
+      } catch (_) {
+        _filesMap = Map<String, String>.from(_starterTemplates);
       }
+    } else {
+      _filesMap = Map<String, String>.from(_starterTemplates);
+      await _persistFiles();
     }
 
-    await _refreshFileList();
-    await _loadFile('Main.java');
-  }
-
-  Future<void> _refreshFileList() async {
-    if (_workspaceDir == null) return;
-    final entities = await _workspaceDir!.list().toList();
-    final files = entities
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.java'))
-        .toList()
-      ..sort((a, b) => a.path.compareTo(b.path));
-    setState(() => _javaFiles = files);
-  }
-
-  Future<void> _loadFile(String fileName) async {
-    if (_workspaceDir == null) return;
-    final file = File('${_workspaceDir!.path}/$fileName');
-    if (await file.exists()) {
-      final content = await file.readAsString();
-      final oldController = _codeController;
-      oldController.removeListener(_onCodeChanged);
-
-      _isInternalChange = true;
-      _codeController = CodeController(
-        text: content,
-        language: java,
-      );
-      _codeController.addListener(_onCodeChanged);
-      _isInternalChange = false;
-
-      _undoStack
-        ..clear()
-        ..add(content);
-      _redoStack.clear();
-      setState(() => _activeFileName = fileName);
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        oldController.dispose();
-      });
+    if (_filesMap.isEmpty) {
+      _filesMap = Map<String, String>.from(_starterTemplates);
+      await _persistFiles();
     }
+
+    final initialFile = _filesMap.containsKey('Main.java')
+        ? 'Main.java'
+        : _fileNames.first;
+    _loadFile(initialFile);
+  }
+
+  Future<void> _persistFiles() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(_filesMap));
+  }
+
+  void _loadFile(String fileName) {
+    if (!_filesMap.containsKey(fileName)) return;
+    final content = _filesMap[fileName]!;
+    final oldController = _codeController;
+    oldController.removeListener(_onCodeChanged);
+
+    _isInternalChange = true;
+    _codeController = CodeController(
+      text: content,
+      language: java,
+    );
+    _codeController.addListener(_onCodeChanged);
+    _isInternalChange = false;
+
+    _undoStack
+      ..clear()
+      ..add(content);
+    _redoStack.clear();
+    setState(() => _activeFileName = fileName);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      oldController.dispose();
+    });
   }
 
   Future<void> _saveCurrentFile({bool showMessage = true}) async {
-    if (_workspaceDir == null) return;
-    try {
-      final file = File('${_workspaceDir!.path}/$_activeFileName');
-      await file.writeAsString(_codeController.text);
-      if (!mounted || !showMessage) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.isKurdish ? 'فایلەکە پاشەکەوت کرا' : 'Saved $_activeFileName'),
-          duration: const Duration(milliseconds: 900),
-        ),
-      );
-    } catch (_) {}
+    _filesMap[_activeFileName] = _codeController.text;
+    await _persistFiles();
+    if (!mounted || !showMessage) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(widget.isKurdish ? 'فایلەکە پاشەکەوت کرا' : 'Saved $_activeFileName'),
+        duration: const Duration(milliseconds: 900),
+      ),
+    );
   }
 
   Future<void> _createNewFileDialog() async {
@@ -256,17 +254,15 @@ public class OOPDemo {
       ),
     );
 
-    if (name != null && name.isNotEmpty && _workspaceDir != null) {
+    if (name != null && name.isNotEmpty) {
       final safe = name.replaceAll(RegExp(r'[^a-zA-Z0-9_.]'), '');
       if (safe.isEmpty) return;
       final cleanName = safe.endsWith('.java') ? safe : '$safe.java';
       final className = cleanName.replaceAll('.java', '');
-      final f = File('${_workspaceDir!.path}/$cleanName');
-      await f.writeAsString(
-        'public class $className {\n    public static void main(String[] args) {\n        System.out.println("Hello from $className!");\n    }\n}\n',
-      );
-      await _refreshFileList();
-      await _loadFile(cleanName);
+      _filesMap[cleanName] =
+          'public class $className {\n    public static void main(String[] args) {\n        System.out.println("Hello from $className!");\n    }\n}\n';
+      await _persistFiles();
+      _loadFile(cleanName);
     }
   }
 
@@ -290,27 +286,30 @@ public class OOPDemo {
       ),
     );
 
-    if (newName != null && newName.isNotEmpty && _workspaceDir != null) {
-      final cleanNew = newName.endsWith('.java') ? newName : '$newName.java';
-      final oldFile = File('${_workspaceDir!.path}/$oldName');
-      if (await oldFile.exists()) {
-        await oldFile.rename('${_workspaceDir!.path}/$cleanNew');
-        await _refreshFileList();
-        await _loadFile(cleanNew);
+    if (newName != null && newName.isNotEmpty) {
+      final safe = newName.replaceAll(RegExp(r'[^a-zA-Z0-9_.]'), '');
+      if (safe.isEmpty) return;
+      final cleanNew = safe.endsWith('.java') ? safe : '$safe.java';
+      if (_filesMap.containsKey(oldName) && oldName != cleanNew) {
+        final content = oldName == _activeFileName
+            ? _codeController.text
+            : _filesMap[oldName]!;
+        _filesMap.remove(oldName);
+        _filesMap[cleanNew] = content;
+        await _persistFiles();
+        _loadFile(cleanNew);
       }
     }
   }
 
   Future<void> _deleteFile(String fileName) async {
-    if (_javaFiles.length <= 1 || _workspaceDir == null) return;
-    final f = File('${_workspaceDir!.path}/$fileName');
-    if (await f.exists()) {
-      await f.delete();
-      await _refreshFileList();
-      if (_activeFileName == fileName && _javaFiles.isNotEmpty) {
-        final nextName = _javaFiles.first.path.split('/').last;
-        await _loadFile(nextName);
-      }
+    if (_filesMap.length <= 1) return;
+    _filesMap.remove(fileName);
+    await _persistFiles();
+    if (_activeFileName == fileName) {
+      _loadFile(_fileNames.first);
+    } else {
+      setState(() {});
     }
   }
 
@@ -477,6 +476,7 @@ public class OOPDemo {
     final symbols = [
       'Tab', '{', '}', '(', ')', '[', ']', ';', '"', '=', '<', '>', '!', '.', 'sout'
     ];
+    final names = _fileNames;
 
     return Scaffold(
       appBar: AppBar(
@@ -584,9 +584,9 @@ public class OOPDemo {
               const Divider(height: 1),
               Expanded(
                 child: ListView.builder(
-                  itemCount: _javaFiles.length,
+                  itemCount: names.length,
                   itemBuilder: (ctx, i) {
-                    final name = _javaFiles[i].path.split('/').last;
+                    final name = names[i];
                     final isSelected = name == _activeFileName;
                     return ListTile(
                       selected: isSelected,
@@ -594,6 +594,7 @@ public class OOPDemo {
                       title: Text(name, style: const TextStyle(fontFamily: 'monospace')),
                       onTap: () {
                         Navigator.pop(context);
+                        _saveCurrentFile(showMessage: false);
                         _loadFile(name);
                       },
                       trailing: PopupMenuButton<String>(
@@ -601,7 +602,7 @@ public class OOPDemo {
                           if (action == 'rename') _renameFileDialog(name);
                           if (action == 'delete') _deleteFile(name);
                           if (action == 'share') {
-                            Share.share(_codeController.text, subject: name);
+                            Share.share(_filesMap[name] ?? '', subject: name);
                           }
                         },
                         itemBuilder: (_) => [
