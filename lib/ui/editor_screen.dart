@@ -493,8 +493,6 @@ public class OOPDemo {
       children: const [
         Text('Created by Muhammed Salah'),
         SizedBox(height: 8),
-        Text(' '),
-        SizedBox(height: 8),
         Text(
           '100% Offline Pure-Dart Java Lexer, AST Parser, and Async Interpreter supporting OOP, inheritance, arrays, ArrayList, and interactive Scanner input.',
         ),
@@ -598,8 +596,8 @@ public class OOPDemo {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      '',
-                      style: TextStyle(fontSize: 11, color: Colors.white70),
+                      'Offline Java IDE',
+                      style: TextStyle(fontSize: 12, color: Colors.white70),
                     ),
                   ],
                 ),
@@ -700,7 +698,7 @@ public class OOPDemo {
       ),
       body: Column(
         children: [
-        Expanded(
+          Expanded(
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: CodeTheme(
@@ -715,7 +713,6 @@ public class OOPDemo {
                     key: ValueKey(_activeFileName),
                     controller: _codeController,
                     maxLines: null,
-                    scrollPadding: const EdgeInsets.only(bottom: 180),
                     gutterStyle: const GutterStyle(
                       showLineNumbers: true,
                       showErrors: false,
