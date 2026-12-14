@@ -58,10 +58,10 @@ class _PreciseTapCaretState extends State<PreciseTapCaret> {
         found = ro;
         return;
       }
-      element.visitChildren(visitor);
+      element.visitChildElements(visitor);
     }
 
-    root.visitChildren(visitor);
+    root.visitChildElements(visitor);
     return found;
   }
 
