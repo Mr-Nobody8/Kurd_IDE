@@ -1,28 +1,21 @@
 // lib/ui/precise_tap_caret.dart
-//
-// On iPhone/iPad, Flutter mimics native iOS: a finger tap moves the caret to
-// the nearest WORD EDGE instead of the exact letter you touched. In a code
-// editor this feels like "the cursor jumps to another place".
-//
-// Wrap the CodeField with this widget to put the caret exactly under the
-// finger. It does nothing on Android, desktop or other platforms.
+// Kurd IDE - Created by Muhammed Salah
+// iPhone/iPad Safari & WebKit fix: places the caret at the exact tapped character
+// using RenderEditable.getPositionForPoint and guards against late iOS selection jumps.
 
 import 'dart:async';
-
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
-import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, PointerDownEvent, PointerUpEvent;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderEditable, RenderObject;
+import 'package:flutter/rendering.dart';
 
 class PreciseTapCaret extends StatefulWidget {
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final Widget child;
 
   const PreciseTapCaret({
     super.key,
     required this.controller,
+    this.focusNode,
     required this.child,
   });
 
@@ -31,90 +24,145 @@ class PreciseTapCaret extends StatefulWidget {
 }
 
 class _PreciseTapCaretState extends State<PreciseTapCaret> {
-  final GlobalKey _areaKey = GlobalKey();
+  final GlobalKey _subtreeKey = GlobalKey();
+  final List<Timer> _pendingTimers = [];
 
+  int? _activePointer;
   Offset? _downPosition;
-  Duration? _downTime;
-  String? _downText;
+  DateTime? _downTime;
+  Offset? _lastTapPosition;
+  DateTime? _lastTapTime;
+  String _textAtTap = '';
+  int _tapGeneration = 0;
 
-  RenderEditable? _findRenderEditable() {
-    final RenderObject? root = _areaKey.currentContext?.findRenderObject();
+  @override
+  void dispose() {
+    _cancelPendingTimers();
+    super.dispose();
+  }
+
+  void _cancelPendingTimers() {
+    for (final timer in _pendingTimers) {
+      timer.cancel();
+    }
+    _pendingTimers.clear();
+  }
+
+  RenderEditable? _findRenderEditable(BuildContext? root) {
     if (root == null) return null;
-
     RenderEditable? found;
-    void visit(RenderObject node) {
+    void visitor(Element element) {
       if (found != null) return;
-      if (node is RenderEditable) {
-        found = node;
+      final ro = element.renderObject;
+      if (ro is RenderEditable) {
+        found = ro;
         return;
       }
-      node.visitChildren(visit);
+      element.visitChildren(visitor);
     }
 
-    visit(root);
+    root.visitChildren(visitor);
     return found;
   }
 
+  void _applyExactOffset(int targetOffset, int generation) {
+    if (!mounted || generation != _tapGeneration) return;
+    if (widget.controller.text != _textAtTap) return;
+    if (!widget.controller.selection.isCollapsed) return;
+
+    final clamped = targetOffset.clamp(0, widget.controller.text.length);
+    if (widget.controller.selection.baseOffset != clamped) {
+      widget.controller.selection = TextSelection.collapsed(offset: clamped);
+    }
+  }
+
   void _onPointerDown(PointerDownEvent event) {
+    if (_activePointer != null) return;
+    _tapGeneration++;
+    _cancelPendingTimers();
+    _activePointer = event.pointer;
     _downPosition = event.position;
-    _downTime = event.timeStamp;
-    _downText = widget.controller.text;
+    _downTime = DateTime.now();
   }
 
   void _onPointerUp(PointerUpEvent event) {
-    if (defaultTargetPlatform != TargetPlatform.iOS) return;
-    if (event.kind != PointerDeviceKind.touch &&
-        event.kind != PointerDeviceKind.unknown) {
+    if (event.pointer != _activePointer) return;
+    final downPos = _downPosition;
+    final downTime = _downTime;
+    _activePointer = null;
+    _downPosition = null;
+    _downTime = null;
+
+    if (downPos == null || downTime == null) return;
+
+    final now = DateTime.now();
+    final distance = (event.position - downPos).distance;
+    final elapsedMs = now.difference(downTime).inMilliseconds;
+
+    if (distance > 12.0 || elapsedMs > 380) return;
+
+    final prevTapPos = _lastTapPosition;
+    final prevTapTime = _lastTapTime;
+    _lastTapPosition = event.position;
+    _lastTapTime = now;
+    if (prevTapPos != null &&
+        prevTapTime != null &&
+        now.difference(prevTapTime).inMilliseconds < 300 &&
+        (event.position - prevTapPos).distance < 24.0) {
       return;
     }
 
-    final Offset? downPosition = _downPosition;
-    final Duration? downTime = _downTime;
-    final String? downText = _downText;
-    _downPosition = null;
-    _downTime = null;
-    _downText = null;
-    if (downPosition == null || downTime == null || downText == null) return;
+    final editable = _findRenderEditable(_subtreeKey.currentContext);
+    if (editable == null || !editable.attached) return;
 
-    final bool isQuick =
-        event.timeStamp - downTime < const Duration(milliseconds: 300);
-    final bool didNotMove = (event.position - downPosition).distance < 10;
-    if (!isQuick || !didNotMove) return; // scroll, drag or long-press
+    final localPos = editable.globalToLocal(event.position);
+    if (localPos.dx < 0 || localPos.dy < 0) return;
 
-    final Offset globalPoint = event.position;
+    final textPos = editable.getPositionForPoint(event.position);
+    final targetOffset = textPos.offset.clamp(0, widget.controller.text.length);
 
-    // Let Flutter finish its own tap handling first, then fix the caret.
-    scheduleMicrotask(() {
-      if (!mounted) return;
-      final TextEditingController c = widget.controller;
+    _tapGeneration++;
+    final gen = _tapGeneration;
+    _textAtTap = widget.controller.text;
+    _cancelPendingTimers();
 
-      // Text changed (e.g. an autocomplete item was tapped): leave it alone.
-      if (c.text != downText) return;
-      // Double-tap selected a word (or a range is selected): leave it alone.
-      if (!c.selection.isCollapsed) return;
+    if (widget.focusNode != null && !widget.focusNode!.hasFocus) {
+      widget.focusNode!.requestFocus();
+    }
 
-      final RenderEditable? editable = _findRenderEditable();
-      if (editable == null || !editable.attached) return;
-
-      // Ignore taps outside the text area (for example on the line numbers).
-      final Offset local = editable.globalToLocal(globalPoint);
-      if (!(Offset.zero & editable.size).contains(local)) return;
-
-      final TextPosition pos = editable.getPositionForPoint(globalPoint);
-      c.selection = TextSelection.collapsed(
-        offset: pos.offset,
-        affinity: pos.affinity,
-      );
+    _applyExactOffset(targetOffset, gen);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyExactOffset(targetOffset, gen);
     });
+
+    for (final delayMs in const [40, 100, 180]) {
+      _pendingTimers.add(
+        Timer(Duration(milliseconds: delayMs), () {
+          _applyExactOffset(targetOffset, gen);
+        }),
+      );
+    }
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    if (event.pointer == _activePointer) {
+      _activePointer = null;
+      _downPosition = null;
+      _downTime = null;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Listener(
-      key: _areaKey,
+      behavior: HitTestBehavior.translucent,
       onPointerDown: _onPointerDown,
       onPointerUp: _onPointerUp,
-      child: widget.child,
+      onPointerCancel: _onPointerCancel,
+      child: KeyedSubtree(
+        key: _subtreeKey,
+        child: widget.child,
+      ),
     );
   }
 }
