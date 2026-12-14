@@ -12,6 +12,7 @@ import '../engine/parser.dart';
 import '../engine/interpreter.dart';
 import '../utils/disk_saver.dart';
 import 'console_sheet.dart';
+import 'precise_tap_caret.dart';
 
 class EditorScreen extends StatefulWidget {
   final bool isDarkMode;
@@ -705,18 +706,23 @@ public class OOPDemo {
                 data: CodeThemeData(
                   styles: widget.isDarkMode ? _vsCodeDarkSyntax : _vsCodeLightSyntax,
                 ),
-                child: CodeField(
-                  key: ValueKey(_activeFileName),
+                // iPhone/iPad fix: put the caret exactly under the finger
+                // instead of snapping to the nearest word edge.
+                child: PreciseTapCaret(
                   controller: _codeController,
-                  gutterStyle: const GutterStyle(
-                    showLineNumbers: true,
-                    showErrors: false,
-                    showFoldingHandles: false,
-                  ),
-                  textStyle: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: widget.fontSize,
-                    height: 1.45,
+                  child: CodeField(
+                    key: ValueKey(_activeFileName),
+                    controller: _codeController,
+                    gutterStyle: const GutterStyle(
+                      showLineNumbers: true,
+                      showErrors: false,
+                      showFoldingHandles: false,
+                    ),
+                    textStyle: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: widget.fontSize,
+                      height: 1.45,
+                    ),
                   ),
                 ),
               ),
