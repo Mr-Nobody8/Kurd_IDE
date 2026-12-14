@@ -700,7 +700,7 @@ public class OOPDemo {
       ),
       body: Column(
         children: [
-          Expanded(
+        Expanded(
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: CodeTheme(
@@ -708,9 +708,14 @@ public class OOPDemo {
                   styles: widget.isDarkMode ? _vsCodeDarkSyntax : _vsCodeLightSyntax,
                 ),
                 child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   child: CodeField(
                     key: ValueKey(_activeFileName),
                     controller: _codeController,
+                    maxLines: null,
+                    scrollPadding: const EdgeInsets.only(bottom: 180),
                     gutterStyle: const GutterStyle(
                       showLineNumbers: true,
                       showErrors: false,
