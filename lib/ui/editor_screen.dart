@@ -705,24 +705,18 @@ public class OOPDemo {
                 data: CodeThemeData(
                   styles: widget.isDarkMode ? _vsCodeDarkSyntax : _vsCodeLightSyntax,
                 ),
-                child: SingleChildScrollView(
-                  physics: const ClampingScrollPhysics(),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: CodeField(
-                    key: ValueKey(_activeFileName),
-                    controller: _codeController,
-                    maxLines: null,
-                    gutterStyle: const GutterStyle(
-                      showLineNumbers: true,
-                      showErrors: false,
-                      showFoldingHandles: false,
-                    ),
-                    textStyle: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: widget.fontSize,
-                      height: 1.45,
-                    ),
+                child: CodeField(
+                  key: ValueKey(_activeFileName),
+                  controller: _codeController,
+                  gutterStyle: const GutterStyle(
+                    showLineNumbers: true,
+                    showErrors: false,
+                    showFoldingHandles: false,
+                  ),
+                  textStyle: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: widget.fontSize,
+                    height: 1.45,
                   ),
                 ),
               ),
