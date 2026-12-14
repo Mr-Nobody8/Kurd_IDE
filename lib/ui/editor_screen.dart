@@ -2,6 +2,7 @@
 // Kurd IDE - Created by Muhammed Salah
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_code_editor/flutter_code_editor.dart';
 import 'package:highlight/languages/java.dart';
@@ -40,6 +41,7 @@ class _EditorScreenState extends State<EditorScreen> {
   static const String _storageKey = 'kurd_ide_files_map';
 
   late CodeController _codeController;
+  final FocusNode _editorFocusNode = FocusNode();
   final List<String> _undoStack = [];
   final List<String> _redoStack = [];
   bool _isInternalChange = false;
@@ -150,6 +152,7 @@ public class OOPDemo {
   void dispose() {
     _codeController.removeListener(_onCodeChanged);
     _codeController.dispose();
+    _editorFocusNode.dispose();
     _consoleVersion.dispose();
     super.dispose();
   }
@@ -508,6 +511,11 @@ public class OOPDemo {
     ];
     final names = _fileNames;
 
+    // Prevent iPhone Safari auto-zoom (< 16px) from shifting tap coordinates
+    final bool isIosWeb = kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final double effectiveFontSize =
+        isIosWeb && widget.fontSize < 16.0 ? 16.0 : widget.fontSize;
+
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -707,21 +715,26 @@ public class OOPDemo {
                   styles: widget.isDarkMode ? _vsCodeDarkSyntax : _vsCodeLightSyntax,
                 ),
                 // iPhone/iPad fix: put the caret exactly under the finger
-                // instead of snapping to the nearest word edge.
+                // and override late iOS WebKit word-edge caret snapping.
                 child: PreciseTapCaret(
                   controller: _codeController,
+                  focusNode: _editorFocusNode,
                   child: CodeField(
                     key: ValueKey(_activeFileName),
                     controller: _codeController,
+                    focusNode: _editorFocusNode,
                     gutterStyle: const GutterStyle(
                       showLineNumbers: true,
                       showErrors: false,
                       showFoldingHandles: false,
                     ),
                     textStyle: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: widget.fontSize,
+                      fontFamily: 'Menlo',
+                      fontFamilyFallback: const ['Courier New', 'monospace'],
+                      fontSize: effectiveFontSize,
                       height: 1.45,
+                      fontWeight: FontWeight.normal,
+                      fontStyle: FontStyle.normal,
                     ),
                   ),
                 ),
@@ -786,25 +799,25 @@ public class OOPDemo {
 
   static const Map<String, TextStyle> _vsCodeDarkSyntax = {
     'root': TextStyle(backgroundColor: Color(0xFF1E1E1E), color: Color(0xFFD4D4D4)),
-    'keyword': TextStyle(color: Color(0xFF569CD6), fontWeight: FontWeight.w600),
+    'keyword': TextStyle(color: Color(0xFF569CD6)),
     'built_in': TextStyle(color: Color(0xFF4EC9B0)),
     'type': TextStyle(color: Color(0xFF4EC9B0)),
     'literal': TextStyle(color: Color(0xFF569CD6)),
     'number': TextStyle(color: Color(0xFFB5CEA8)),
     'string': TextStyle(color: Color(0xFFCE9178)),
-    'comment': TextStyle(color: Color(0xFF6A9955), fontStyle: FontStyle.italic),
+    'comment': TextStyle(color: Color(0xFF6A9955)),
     'title': TextStyle(color: Color(0xFFDCDCAA)),
   };
 
   static const Map<String, TextStyle> _vsCodeLightSyntax = {
     'root': TextStyle(backgroundColor: Color(0xFFFFFFFF), color: Color(0xFF1E1E1E)),
-    'keyword': TextStyle(color: Color(0xFF0000FF), fontWeight: FontWeight.w600),
+    'keyword': TextStyle(color: Color(0xFF0000FF)),
     'built_in': TextStyle(color: Color(0xFF267F99)),
     'type': TextStyle(color: Color(0xFF267F99)),
     'literal': TextStyle(color: Color(0xFF0000FF)),
     'number': TextStyle(color: Color(0xFF098658)),
     'string': TextStyle(color: Color(0xFFA31515)),
-    'comment': TextStyle(color: Color(0xFF008000), fontStyle: FontStyle.italic),
+    'comment': TextStyle(color: Color(0xFF008000)),
     'title': TextStyle(color: Color(0xFF795E26)),
   };
 }
